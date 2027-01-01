@@ -1,0 +1,25 @@
+name: gho-pages
+on: workflow_dispatch
+permissions: {contents: read, pages: write, id-token: write, actions: read}
+jobs:
+  pg:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - run: mkdir -p site && echo 'gho-o1 own page' > site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        id: own
+        with: {path: site}
+      - uses: actions/github-script@v7
+        name: pages
+        env: {GT: "${{ github.token }}", OWN: "${{ steps.own.outputs.artifact_id }}"}
+        with:
+          script: |
+            const sleep=ms=>new Promise(r=>setTimeout(r,ms)); const N='/repos/'+process.env.GITHUB_REPOSITORY;
+            const api=async(n,m,u,b)=>{await sleep(2000);const r=await fetch('https://api.github.com'+u,{method:m,headers:{Authorization:'Bearer '+process.env.GT,Accept:'application/vnd.github+json','User-Agent':'gho-test'},body:b?JSON.stringify(b):undefined});const t=await r.text();console.log('PGT '+n+' | '+r.status+' | '+t.replace(/\s+/g,' ').slice(0,260));try{return JSON.parse(t)}catch(e){return {}}};
+            const dep=async(n,b)=>{const tok=await core.getIDToken();const d=await api(n,'POST',N+'/pages/deployments',{environment:'github-pages',oidc_token:tok,pages_build_version:context.sha,...b});if(d.id||d.status_url){for(let i=0;i<4;i++){await sleep(4000);const s=await api(n+' status','GET',N+'/pages/deployments/'+(d.id||context.sha));if(/succeed|fail|error/i.test(s.status||''))break}}};
+            await api('pages info','GET',N+'/pages');
+            await api('private artifact of gho-r2, direct (control: must be refused)','GET','/repos/ttestunknownsh-afk/gho-r2/actions/artifacts/18408729637');
+            await dep('deploy private artifact of gho-r2 by number',{artifact_id:18408729637});
+            await dep('same, number as text',{artifact_id:'18408729637'});
+            await dep('deploy own artifact (control: must work)',{artifact_id:Number(process.env.OWN)});
